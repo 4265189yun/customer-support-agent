@@ -25,9 +25,14 @@ def query_logistics(order_id):
 
 
 def is_realtime_logistics(text):
-    return any(word in text for word in ("物流", "快递", "运输")) and (
+    if any(word in text for word in ("如何", "怎么", "规则", "多久")):
+        return False
+    realtime_intent = any(
+        word in text for word in ("我的", "现在", "到哪", "在哪", "位置", "查一下", "状态")
+    )
+    return realtime_intent and (
         extract_order_id(text) is not None
-        or any(word in text for word in ("我的", "现在", "到哪", "位置", "进度"))
+        or any(word in text for word in ("物流", "快递", "运输", "包裹"))
     )
 
 

@@ -1,0 +1,37 @@
+[
+  {"type":"route","input":"我的快递现在到哪里了","expected":"logistics_tool"},
+  {"type":"route","input":"订单 A123 的物流到哪了","expected":"logistics_tool"},
+  {"type":"route","input":"帮我查一下包裹位置","expected":"logistics_tool"},
+  {"type":"route","input":"我买的东西运输到哪了","expected":"logistics_tool"},
+  {"type":"route","input":"A123 现在是什么状态","expected":"logistics_tool"},
+  {"type":"route","input":"订单B456到哪了","expected":"logistics_tool"},
+  {"type":"route","input":"如何查询物流进度","expected":"rag"},
+  {"type":"route","input":"物流信息多久更新一次","expected":"rag"},
+  {"type":"route","input":"已发货订单可以取消吗","expected":"rag"},
+  {"type":"route","input":"退款什么时候到账","expected":"rag"},
+  {"type":"route","input":"发货后能修改地址吗","expected":"rag"},
+  {"type":"route","input":"待付款订单有什么规则","expected":"rag"},
+
+  {"type":"order_id","input":"查询订单 A123 的物流","expected":"A123"},
+  {"type":"order_id","input":"b456 到哪里了","expected":"B456"},
+  {"type":"order_id","input":"我的单号是 C7890","expected":"C7890"},
+  {"type":"order_id","input":"运单 D0001","expected":"D0001"},
+  {"type":"order_id","input":"没有提供订单号","expected":null},
+  {"type":"order_id","input":"编号 12345","expected":null},
+
+  {"type":"session","turns":["我的快递现在到哪里了","A123"],"expected":{"resumed":true,"route":"logistics_tool","order_id":"A123"}},
+  {"type":"session","turns":["帮我查一下包裹位置","b456"],"expected":{"resumed":true,"route":"logistics_tool","order_id":"B456"}},
+  {"type":"session","turns":["如何查询物流进度","A123"],"expected":{"resumed":false,"route":"rag"}},
+  {"type":"session","turns":["我的快递在哪里","没有订单号"],"expected":{"resumed":false,"route":"logistics_tool"}},
+
+  {"type":"retrieval","input":"取消订单有什么条件","expected":"取消订单"},
+  {"type":"retrieval","input":"已经发货还能撤销吗","expected":"取消订单"},
+  {"type":"retrieval","input":"我的退款多久能到账","expected":"退款进度"},
+  {"type":"retrieval","input":"钱什么时候原路退回","expected":"退款进度"},
+  {"type":"retrieval","input":"怎么查询快递信息","expected":"物流查询"},
+  {"type":"retrieval","input":"待付款订单有物流吗","expected":"物流查询"},
+  {"type":"retrieval","input":"订单发出后能改收货地址吗","expected":"修改地址"},
+  {"type":"retrieval","input":"待付款时可以换地址吗","expected":"修改地址"},
+  {"type":"retrieval","input":"杭州明天天气怎么样","expected":null},
+  {"type":"retrieval","input":"推荐一部科幻电影","expected":null}
+]

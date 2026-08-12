@@ -40,8 +40,15 @@ def chat(session_id, message, agent_fn=run, path=DB_PATH):
     pending = get_pending(session_id, path)
     order_id = extract_order_id(message)
     resumed = pending == "query_logistics" and order_id is not None
-    effective_message = f"订单{order_id}的快递现在到哪里了" if resumed else message
-    result = agent_fn(effective_message)
+    if pending == "query_logistics" and not order_id:
+        result = {
+            "route": "logistics_tool",
+            "answer": "还需要订单号才能继续查询物流。",
+            "steps": [],
+        }
+    else:
+        effective_message = f"订单{order_id}的快递现在到哪里了" if resumed else message
+        result = agent_fn(effective_message)
     waiting = (
         result.get("route") == "logistics_tool"
         and not result.get("steps")

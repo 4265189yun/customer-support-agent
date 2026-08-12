@@ -24,6 +24,12 @@ class AgentTest(unittest.TestCase):
         )
         self.assertEqual(result["route"], "rag")
 
+    def test_distinguishes_policy_from_realtime_logistics(self):
+        fake_rag = lambda _: {"answer": "policy", "sources": [], "total_tokens": 0}
+        self.assertEqual(run("如何查询物流进度", rag_fn=fake_rag)["route"], "rag")
+        self.assertEqual(run("帮我查一下包裹位置", rag_fn=fake_rag)["route"], "logistics_tool")
+        self.assertEqual(run("A123 现在是什么状态", rag_fn=fake_rag)["route"], "logistics_tool")
+
     def test_session_resumes_pending_tool_call(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "sessions.db"
@@ -32,6 +38,14 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(first["pending_action"], "query_logistics")
         self.assertTrue(second["resumed"])
         self.assertEqual(second["steps"][0]["result"]["order_id"], "A123")
+
+    def test_session_keeps_waiting_without_order_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sessions.db"
+            chat("demo", "我的快递到哪里了", path=path)
+            second = chat("demo", "我没有订单号", path=path)
+        self.assertEqual(second["route"], "logistics_tool")
+        self.assertEqual(second["pending_action"], "query_logistics")
 
     def test_api_key_and_rate_limit(self):
         request_times.clear()
