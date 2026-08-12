@@ -1,0 +1,16 @@
+services:
+  assistant:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:?请先设置 ASSISTANT_API_KEY}
+      ASSISTANT_RATE_LIMIT: ${ASSISTANT_RATE_LIMIT:-10}
+      LLM_API_KEY: ${LLM_API_KEY:?请先设置 LLM_API_KEY}
+      LLM_API_URL: ${LLM_API_URL:-https://api.moonshot.cn/v1/chat/completions}
+      LLM_MODEL: ${LLM_MODEL:-kimi-k2.6}
+    volumes:
+      - assistant-data:/data
+
+volumes:
+  assistant-data:
