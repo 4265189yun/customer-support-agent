@@ -1,102 +1,131 @@
-# 企业订单智能客服 Agent
+# 订单售后 AI 助手
 
-面向企业订单客服场景的 AI Agent：政策问题走 RAG，实时物流问题调用业务工具，并支持跨请求会话恢复、API 鉴权和限流。
+一个已经接入真实积分商城、部署生产环境并提交微信小程序审核的 AI 应用案例。
 
-## 能力
+它不是让大模型直接“查数据库、做退款”，而是把能力拆成两层：模型负责理解用户意图，业务系统负责身份校验、订单选择、规则判断和确定性回答。
 
-- Qdrant + FastEmbed 语义检索，回答附带知识来源；
-- 物流工具返回确定性业务数据，避免模型编造订单状态；
-- SQLite 保存待处理任务，用户下一轮补充订单号后自动恢复；
-- FastAPI + Pydantic 提供请求校验、API Key 和滑动窗口限流；
-- 模型请求支持超时与临时错误重试；
-- 自动测试覆盖路由、工具、会话、鉴权和限流；
-- 32 条固定评估样本量化路由、参数提取、会话恢复和检索质量。
+## 线上 V1 能力
 
-## 架构
+- 查询当前用户的订单状态；
+- 查询售后申请进度；
+- 对具体订单做售后资格预检；
+- 查询退换货时效、凭证等通用规则；
+- 用户未明确订单时返回 `ORDER_REQUIRED`，禁止猜测最近订单；
+- 模型超时或不可用时自动降级到确定性意图规则；
+- 只读 AI 边界：不自动退款、不取消订单、不审核售后。
+
+## 真实项目架构
 
 ```mermaid
 flowchart LR
-    U[用户] --> API[FastAPI]
-    API --> SEC[鉴权与限流]
-    SEC --> S[SQLite 会话]
-    S --> R{任务路由}
-    R -->|政策问题| KB[Qdrant RAG]
-    KB --> LLM[Kimi]
-    R -->|实时物流| T[物流工具]
+    U[微信小程序用户] --> UI[订单售后助手]
+    UI --> API[Spring Boot API]
+    API --> AUTH[Sa-Token 登录态]
+    AUTH --> INTENT[意图识别]
+    INTENT -->|模型可用| KIMI[Kimi]
+    INTENT -->|模型失败| FALLBACK[确定性降级]
+    INTENT --> ORDER[订单与售后服务]
+    ORDER --> ACL[用户归属校验]
+    ACL --> DB[(MySQL)]
+    ORDER --> RULES[现有售后规则]
 ```
 
-## 运行
+生产技术栈：Java 17、Spring Boot、MyBatis-Plus、MySQL、Sa-Token、Kimi、Vue 3 / uni-app、微信小程序。
 
-Docker：
+## 核心设计
 
-```powershell
-$env:ASSISTANT_API_KEY='demo-secret'
-$env:LLM_API_KEY='你的 Kimi API Key'
-docker compose up --build
-```
+### 1. AI 不拥有业务权限
 
-打开 `http://127.0.0.1:8000/docs`，授权后调用 `POST /assistant/chat`：
+模型输出仅包含结构化意图和用户原文中明确出现的订单号。后端重新校验登录用户、订单归属和业务状态，模型结果不能直接触发资金或订单状态写入。
+
+### 2. 不猜订单
+
+用户说“包裹现在走到哪里了”但没有指定订单时，后端返回：
 
 ```json
-{"session_id":"demo-1","message":"我的快递现在到哪里了"}
+{
+  "state": "ORDER_REQUIRED",
+  "intent": "ORDER_STATUS",
+  "orderId": null
+}
 ```
 
-系统会要求订单号。使用同一个 `session_id` 再发送 `A123`，响应将包含 `resumed: true` 和 `query_logistics` 执行轨迹。
+小程序展示最近订单供用户明确选择，选择后静默续接原问题，不重复发送用户消息。
 
-## 测试
+### 3. 通用规则与订单资格分离
+
+- “退换货需要什么条件”读取通用售后配置；
+- “这个订单能退吗”才读取当前订单并做资格预检；
+- 最终时限、数量、凭证和积分回退继续复用原售后提交校验，不复制金融规则。
+
+### 4. 失败可降级
+
+模型服务不可用时，规则分类器继续覆盖订单状态、售后进度、售后资格与售后规则。验收曾发现“包裹”未进入降级词表，测试复现后在共享分类入口修复。
+
+## 安全边界
+
+- 用户身份只从服务端登录态读取，不信任请求中的 `userId`；
+- 订单 ID、订单号和售后 ID 查询均限定当前用户；
+- 订单详情、列表、支付、取消、确认收货、退款和售后接口统一做登录与归属校验；
+- API Key、数据库密码、微信密钥和证书仅存在服务器环境变量中；
+- 生产测试登录入口已移除；
+- 仓库不包含生产数据、访问令牌、私钥或证书。
+
+## 验收结果
+
+- 后端全量测试：63 项，0 失败，5 项原有跳过；
+- 覆盖 6 种订单状态和 7 种售后状态；
+- 覆盖模型失败降级、订单归属隔离和未选订单不猜测；
+- 小程序 TypeScript 类型检查与微信构建通过；
+- 生产服务部署后健康，未登录访问订单、售后和助手接口均返回 401；
+- V1 已提交微信小程序平台审核。
+
+详细复盘见 [生产案例说明](docs/production-case-study.md) 与 [接口和安全契约](docs/api-and-security.md)。真实业务代码变更见 [points-mall PR #2](https://github.com/4265189yun/points-mall/pull/2)。
+
+## 可运行的脱敏参考实现
+
+本仓库的 `app/` 提供一个独立 FastAPI 参考实现，用虚构订单与政策演示同类 Agent 工程能力：
+
+- RAG 政策检索；
+- 确定性工具调用；
+- 缺少订单号时保存待处理任务；
+- API Key、限流、会话恢复；
+- 自动测试与 32 条固定评估集。
+
+它不连接生产数据库，生产系统以 `points-mall` 中的 Java 实现为准。
+
+### 本地运行
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements.txt
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+$env:ASSISTANT_API_KEY='local-demo-key'
+$env:LLM_API_KEY='你的模型 API Key'
+docker compose up --build
 ```
 
-Linux/macOS 将 `.\.venv\Scripts\` 替换为 `./.venv/bin/`。测试无需模型密钥。
+打开 `http://127.0.0.1:8000/docs`，调用 `POST /assistant/chat`。
 
-## 自动评估
+### 测试与评估
 
 ```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe .\evaluate.py
 ```
 
-当前固定评估集包含 32 条样本：
-
-| 指标 | 基线 | 当前 |
-|---|---:|---:|
-| 路由准确率 | 66.7% | 100% |
-| 订单号提取准确率 | 100% | 100% |
-| 会话恢复准确率 | 50% | 100% |
-| 检索 Top-1 准确率 | 100% | 100% |
-| 总体准确率 | 81.2% | 100% |
-
-基线暴露了“政策查询误走实时工具”和“缺少订单号时清除待办”等问题，修复位于共享路由与会话层。该结果仅代表仓库内的小型固定评估集，不等同于生产准确率。
-
-## 配置
-
-| 环境变量 | 用途 | 默认值 |
-|---|---|---|
-| `ASSISTANT_API_KEY` | 客户端访问密钥 | 必填 |
-| `ASSISTANT_RATE_LIMIT` | 单个密钥每分钟请求数 | `10` |
-| `LLM_API_KEY` | 模型服务密钥 | 必填 |
-| `LLM_API_URL` | OpenAI 兼容接口地址 | Kimi Chat Completions |
-| `LLM_MODEL` | 模型名称 | `kimi-k2.6` |
+固定评估集当前为 32/32。该结果只代表仓库内的脱敏样本，不等同于生产准确率。
 
 ## 目录
 
 ```text
-app/
-  main.py      # FastAPI、鉴权、限流
-  session.py   # SQLite 会话状态
-  agent.py     # RAG / 工具路由
-  rag.py       # Qdrant 检索与回答生成
-  llm.py       # 模型调用与重试
-tests/
-evals/
-knowledge/
+app/                         # 可运行的脱敏 FastAPI 参考实现
+tests/                       # 鉴权、路由、工具与会话测试
+evals/                       # 固定评估集
+knowledge/                   # 虚构政策知识库
+docs/production-case-study.md
+docs/api-and-security.md
 ```
 
-## 项目边界
+## 项目定位
 
-- 物流数据为演示数据，生产环境应替换为带权限校验的业务 API；
-- SQLite 和进程内限流适合单实例，多实例应使用共享数据库、Redis 或 API 网关；
-- 示例知识库为虚构政策，用于展示 Agent 工程链路。
+这是一个“AI + 真实业务系统”的工程案例，重点不在聊天 UI，而在可控性：模型负责理解，业务系统负责事实、权限和执行。
